@@ -1,10 +1,24 @@
 {
-  "active_stream_url": null,
-  "active_video_id": null,
-  "stream_started_at": null,
-  "last_processed_offset_sec": 0.0,
-  "last_run_at": null,
-  "total_runs": 0,
-  "published_clips": []
+  "active_stream_url": "https://www.youtube.com/watch?v=gnRkHCIZhao",
+  "active_video_id": "gnRkHCIZhao",
+  "stream_started_at": "2026-12-06T06:09:54.668916+00:00",
+  "last_processed_offset_sec": 180.0,
+  "last_run_at": "2026-12-06T06:10:00.847215+00:00",
+  "total_runs": 1,
+  "published_clips": [
+    {
+      "clip_id": "3f15a59cbcef7d1d",
+      "video_id": "gnRkHCIZhao",
+      "global_start_sec": 91.12,
+      "global_end_sec": 109.12,
+      "hook_title": "Yo yo yo, we are back once again with Judy as a bike... #Shorts",
+      "status": "published",
+      "output_path": null,
+      "duration_sec": 18.0,
+      "youtube_id": "KdN8Y1c2Pgk",
+      "instagram_id": null,
+      "last_error": null,
+      "created_at": "2026-12-06T06:10:50.614542+00:00"
+    }
+  ]
 }
-
