@@ -1,0 +1,40 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "yt-auto-shorts"
+version = "0.1.0"
+description = "Zero-cost automated YouTube Live to 9:16 YouTube Shorts & Instagram Reels pipeline"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "yt-dlp>=2025.1.15",
+    "faster-whisper>=1.1.0",
+    "numpy>=1.26.0",
+    "opencv-python-headless>=4.10.0",
+    "google-api-python-client>=2.140.0",
+    "google-auth-oauthlib>=1.2.1",
+    "google-auth-httplib2>=0.2.0",
+    "requests>=2.32.0",
+    "pydantic>=2.8.0",
+    "pydantic-settings>=2.4.0",
+    "fastapi>=0.115.0",
+    "uvicorn>=0.32.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3.0",
+]
+
+[project.scripts]
+shorts-pipeline = "shorts_pipeline.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+

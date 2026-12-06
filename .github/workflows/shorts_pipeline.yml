@@ -1,0 +1,104 @@
+name: Automated 2-Hour Shorts Pipeline
+
+on:
+  schedule:
+    # Runs automatically every 2 hours in the cloud even when your device is offline
+    - cron: "0 */2 * * *"
+  workflow_dispatch:
+    inputs:
+      stream_url:
+        description: "Public YouTube Live URL to monitor & clip (leave empty to use saved stream)"
+        required: false
+        default: ""
+        type: string
+      render_mode:
+        description: "9:16 video layout mode"
+        required: false
+        default: "smart_crop"
+        type: choice
+        options:
+          - smart_crop
+          - blur_bg
+          - center_crop
+      dry_run:
+        description: "Render clip without uploading to YouTube/Instagram"
+        required: false
+        default: false
+        type: boolean
+      stop_stream:
+        description: "Clear saved active stream and skip processing"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: shorts-pipeline-state
+  cancel-in-progress: false
+
+jobs:
+  extract-and-publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install system FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg fonts-dejavu-core
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install -e .
+
+      - name: Run Shorts pipeline
+        env:
+          RENDER_MODE: ${{ github.event.inputs.render_mode || 'smart_crop' }}
+          DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+          YOUTUBE_PRIVACY_STATUS: ${{ vars.YOUTUBE_PRIVACY_STATUS || 'public' }}
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
+          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          SUPABASE_BUCKET: ${{ vars.SUPABASE_BUCKET || 'shorts-temp' }}
+          YT_COOKIES_B64: ${{ secrets.YT_COOKIES_B64 }}
+        run: |
+          if [ "${{ github.event.inputs.stop_stream }}" = "true" ]; then
+            shorts-pipeline clear-stream
+            exit 0
+          fi
+
+          if [ -n "${{ github.event.inputs.stream_url }}" ]; then
+            shorts-pipeline set-stream "${{ github.event.inputs.stream_url }}"
+          fi
+
+          shorts-pipeline run
+
+      - name: Persist pipeline state
+        run: |
+          git config user.name "shorts-bot"
+          git config user.email "shorts-bot@users.noreply.github.com"
+          if [ -n "$(git status --porcelain state/)" ]; then
+            git add state/
+            git commit -m "chore(state): update pipeline state [skip ci]"
+            git pull --rebase origin "${{ github.ref_name }}"
+            git push origin "${{ github.ref_name }}"
+          fi
+

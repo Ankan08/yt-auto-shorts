@@ -1,0 +1,30 @@
+# Python / Virtualenv
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+*.egg-info/
+dist/
+build/
+
+# Secrets & Cookies (NEVER commit)
+.env
+client_secret.json
+youtube_token.json
+cookies.txt
+*.pem
+*.key
+
+# Runtime media & temporary files
+workdir/
+output/
+tmp/
+*.mp4
+*.mkv
+*.ts
+*.wav
+*.ass
+*.srt
+!tests/fixtures/*
+

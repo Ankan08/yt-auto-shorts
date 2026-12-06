@@ -1,0 +1,10 @@
+{
+  "active_stream_url": null,
+  "active_video_id": null,
+  "stream_started_at": null,
+  "last_processed_offset_sec": 0.0,
+  "last_run_at": null,
+  "total_runs": 0,
+  "published_clips": []
+}
+
