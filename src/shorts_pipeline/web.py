@@ -44,6 +44,7 @@ class CreateJobRequest(BaseModel):
     render_workers: int = Field(default=2, ge=1, le=4)
     publish_mode: Literal["preview_only", "auto_immediate", "drip_2h"] = "preview_only"
     delete_after_upload: bool = True
+    interval_seconds: int = Field(default=5400, ge=60, le=86400)
     cookies_from_browser: Optional[str] = None
     cookies_txt: Optional[str] = None
 
@@ -65,11 +66,13 @@ class CreateJobRequest(BaseModel):
 
 
 class DripSettingsRequest(BaseModel):
-    delete_after_upload: bool = True
+    delete_after_upload: Optional[bool] = None
+    interval_seconds: Optional[int] = Field(default=None, ge=60, le=86400)
 
 
 class DripEnqueueRequest(BaseModel):
     delete_after_upload: bool = True
+    interval_seconds: int = Field(default=5400, ge=60, le=86400)
 
 
 class YouTubeManualRequest(BaseModel):
@@ -330,15 +333,22 @@ _INDEX_HTML = """<!doctype html>
     <div class="card">
       <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;">
         <div>
-          <div style="font-weight: 700; font-size: 0.98rem;" id="dripTitle">2-Hour Auto-Upload Idle</div>
+          <div style="font-weight: 700; font-size: 0.98rem;" id="dripTitle">Auto-Upload Idle</div>
           <div class="small-msg" id="dripStats" style="margin-top: 4px;">Pending: 0 | Uploaded: 0</div>
         </div>
-        <div class="actions" style="margin-top: 0;">
+        <div class="actions" style="margin-top: 0; align-items: center;">
+          <select id="dripInterval" style="width: auto; padding: 9px 12px; font-size: 0.84rem;">
+            <option value="1800">Every 30 mins</option>
+            <option value="3600">Every 1 hour</option>
+            <option value="5400" selected>Every 1.5 hours (90m)</option>
+            <option value="7200">Every 2 hours</option>
+            <option value="14400">Every 4 hours</option>
+          </select>
           <label class="check-wrap" style="padding: 8px 12px; font-size: 0.84rem;">
             <input id="dripAutoDelete" type="checkbox" checked />
             Delete local MP4 after upload
           </label>
-          <button type="button" class="primary" style="min-width: auto; padding: 10px 16px; font-size: 0.9rem;" id="dripStartAllBtn">Auto-Upload All Existing Shorts (1 Every 2 Hours)</button>
+          <button type="button" class="primary" style="min-width: auto; padding: 10px 16px; font-size: 0.9rem;" id="dripStartAllBtn">Auto-Upload All Existing Shorts</button>
           <button type="button" class="danger" id="dripStopBtn" style="display:none;">Pause Queue</button>
           <button type="button" class="secondary" id="dripCleanupBtn">Delete Already-Uploaded</button>
           <button type="button" class="secondary" id="dripClearBtn" style="display:none;">Clear Pending</button>
@@ -393,7 +403,7 @@ _INDEX_HTML = """<!doctype html>
             <select id="publishMode">
               <option value="preview_only" selected>Preview Only (Manual Upload Buttons)</option>
               <option value="auto_immediate">Auto-Upload Each Clip Immediately</option>
-              <option value="drip_2h">Auto-Upload 1 Clip Every 2 Hours</option>
+              <option value="drip_2h">Auto-Upload 1 Clip on Interval</option>
             </select>
           </div>
           <div>
@@ -740,6 +750,7 @@ _INDEX_HTML = """<!doctype html>
         render_workers: Number(document.getElementById("workers").value),
         publish_mode: document.getElementById("publishMode").value,
         delete_after_upload: document.getElementById("dripAutoDelete").checked,
+        interval_seconds: Number(document.getElementById("dripInterval").value),
         enable_captions: document.getElementById("captions").checked,
         cookies_from_browser: document.getElementById("cookieBrowser").value.trim() || null,
         cookies_txt: document.getElementById("cookiesTxt").value.trim() || null,
@@ -774,9 +785,13 @@ _INDEX_HTML = """<!doctype html>
         const stopBtnEl = document.getElementById("dripStopBtn");
         const clearBtnEl = document.getElementById("dripClearBtn");
         const autoDelEl = document.getElementById("dripAutoDelete");
+        const intervalEl = document.getElementById("dripInterval");
 
         if (typeof d.delete_after_upload === "boolean") {
           autoDelEl.checked = d.delete_after_upload;
+        }
+        if (d.interval_seconds && [...intervalEl.options].some(o => Number(o.value) === d.interval_seconds)) {
+          intervalEl.value = String(d.interval_seconds);
         }
 
         let nextStr = "";
@@ -787,13 +802,23 @@ _INDEX_HTML = """<!doctype html>
           nextStr = secs <= 5 ? " | Uploading next right now..." : ` | Next upload in ${hrs}h ${mins % 60}m`;
         }
 
-        titleEl.textContent = d.running ? "2-Hour Auto-Upload Active (1 Short every 2h)" : "2-Hour Auto-Upload Idle";
+        const hrsLabel = ((d.interval_seconds || 5400) / 3600).toFixed(1).replace(".0", "");
+        titleEl.textContent = d.running ? `Auto-Upload Active (1 Short every ${hrsLabel}h)` : `Auto-Upload Idle (${hrsLabel}h interval)`;
         statsEl.textContent = `Pending: ${d.pending_count} | Uploaded: ${d.uploaded_count}${d.failed_count ? ` | Failed: ${d.failed_count}` : ""}${nextStr}`;
         msgEl.textContent = d.last_message || "";
         stopBtnEl.style.display = d.running ? "inline-block" : "none";
         clearBtnEl.style.display = d.pending_count > 0 ? "inline-block" : "none";
       } catch (_) {}
     }
+
+    document.getElementById("dripInterval").addEventListener("change", async (e) => {
+      await fetch("/api/drip/settings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ interval_seconds: Number(e.target.value) }),
+      });
+      await refreshDrip();
+    });
 
     document.getElementById("dripAutoDelete").addEventListener("change", async (e) => {
       await fetch("/api/drip/settings", {
@@ -811,7 +836,10 @@ _INDEX_HTML = """<!doctype html>
         const res = await fetch("/api/drip/enqueue-existing", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ delete_after_upload: document.getElementById("dripAutoDelete").checked }),
+          body: JSON.stringify({
+            delete_after_upload: document.getElementById("dripAutoDelete").checked,
+            interval_seconds: Number(document.getElementById("dripInterval").value),
+          }),
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.detail || "Failed to start auto-upload queue");
@@ -902,7 +930,7 @@ def create_app(
     drip_manager = DripQueueManager(
         queue_file=root_settings.state_file.parent / "drip_queue.json",
         get_settings=_current_settings,
-        interval_seconds=7200,
+        interval_seconds=5400,
     )
 
     def _to_clip_output(rec: PublishedRecord) -> Optional[ClipOutput]:
@@ -1020,6 +1048,7 @@ def create_app(
                     ],
                     start_now=True,
                     delete_after_upload=req.delete_after_upload,
+                    interval_seconds=req.interval_seconds,
                 )
 
         try:
@@ -1281,12 +1310,21 @@ def create_app(
         if not items:
             raise HTTPException(status_code=404, detail="No MP4 clips found to upload.")
         del_flag = req.delete_after_upload if req is not None else None
-        drip_manager.enqueue(items, start_now=True, delete_after_upload=del_flag)
+        interval_sec = req.interval_seconds if req is not None else None
+        drip_manager.enqueue(
+            items,
+            start_now=True,
+            delete_after_upload=del_flag,
+            interval_seconds=interval_sec,
+        )
         return drip_manager.summary()
 
     @app.post("/api/drip/settings")
     def update_drip_settings(req: DripSettingsRequest) -> dict[str, object]:
-        drip_manager.set_delete_after_upload(req.delete_after_upload)
+        drip_manager.update_settings(
+            delete_after_upload=req.delete_after_upload,
+            interval_seconds=req.interval_seconds,
+        )
         return drip_manager.summary()
 
     @app.post("/api/drip/cleanup-uploaded")

@@ -35,10 +35,10 @@ class DripItem(BaseModel):
 
 
 class DripQueueState(BaseModel):
-    """Persistent state of the 2-hour auto-upload queue."""
+    """Persistent state of the auto-upload drip queue."""
 
     running: bool = False
-    interval_seconds: int = 7200
+    interval_seconds: int = 5400
     delete_after_upload: bool = True
     next_upload_at: Optional[str] = None
     last_message: str = "Idle"
@@ -72,7 +72,7 @@ class DripQueueManager:
         self,
         queue_file: Path,
         get_settings: Callable[[], PipelineSettings],
-        interval_seconds: int = 7200,
+        interval_seconds: int = 5400,
     ) -> None:
         self.queue_file = queue_file
         self._get_settings = get_settings
@@ -108,11 +108,14 @@ class DripQueueManager:
         new_items: list[DripItem],
         start_now: bool = True,
         delete_after_upload: Optional[bool] = None,
+        interval_seconds: Optional[int] = None,
     ) -> int:
         added = 0
         with self._lock:
             if delete_after_upload is not None:
                 self.state.delete_after_upload = delete_after_upload
+            if interval_seconds is not None and interval_seconds >= 60:
+                self.state.interval_seconds = interval_seconds
             known = {it.file_path for it in self.state.items}
             for item in new_items:
                 if item.file_path not in known:
@@ -122,17 +125,25 @@ class DripQueueManager:
             if start_now and any(it.status == "pending" for it in self.state.items):
                 self.state.running = True
                 self.state.next_upload_at = datetime.now(timezone.utc).isoformat()
+                hrs = self.state.interval_seconds / 3600.0
                 self.state.last_message = (
-                    f"Queued {added} Short(s). Starting 2-hour auto-upload..."
+                    f"Queued {added} Short(s). Starting {hrs:g}-hour auto-upload..."
                 )
             self._save_locked()
         if start_now:
             self._wake_event.set()
         return added
 
-    def set_delete_after_upload(self, enabled: bool) -> None:
+    def update_settings(
+        self,
+        delete_after_upload: Optional[bool] = None,
+        interval_seconds: Optional[int] = None,
+    ) -> None:
         with self._lock:
-            self.state.delete_after_upload = enabled
+            if delete_after_upload is not None:
+                self.state.delete_after_upload = delete_after_upload
+            if interval_seconds is not None and interval_seconds >= 60:
+                self.state.interval_seconds = interval_seconds
             self._save_locked()
 
     def cleanup_uploaded_files(self) -> int:
@@ -255,7 +266,7 @@ class DripQueueManager:
                 )
                 self.state.next_upload_at = next_at.isoformat()
                 self.state.last_message = (
-                    "YouTube daily quota reached; keeping clip queued and retrying in 2h."
+                    f"YouTube daily quota reached; keeping clip queued and retrying in {self.state.interval_seconds // 60}m."
                 )
                 self._save_locked()
                 return True

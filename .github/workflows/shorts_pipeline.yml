@@ -2,8 +2,9 @@ name: Automated 2-Hour Shorts Pipeline
 
 on:
   schedule:
-    # Off-peak minute (:27) avoids GitHub's :00 cron queue stampede/drops
-    - cron: "27 */2 * * *"
+    # Exact 1.5-hour (90-minute) cadence using off-peak :13 and :43 minutes
+    - cron: "13 1,4,7,10,13,16,19,22 * * *"
+    - cron: "43 2,5,8,11,14,17,20,23 * * *"
   workflow_dispatch:
     inputs:
       stream_url:

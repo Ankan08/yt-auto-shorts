@@ -209,7 +209,7 @@ def test_drip_queue_enqueue_quota_retry_and_persistence(tmp_path: Path) -> None:
     )
 
     qfile = tmp_path / "drip_queue.json"
-    mgr = DripQueueManager(queue_file=qfile, get_settings=lambda: settings, interval_seconds=7200)
+    mgr = DripQueueManager(queue_file=qfile, get_settings=lambda: settings, interval_seconds=5400)
     items = [
         DripItem(
             clip_id="a",
@@ -258,9 +258,16 @@ def test_drip_queue_enqueue_quota_retry_and_persistence(tmp_path: Path) -> None:
     )
     client = TestClient(app)
     with patch("shorts_pipeline.drip.upload_youtube_short", return_value="yt_ok"):
-        res = client.post("/api/drip/enqueue-existing", json={"delete_after_upload": True})
+        res = client.post(
+            "/api/drip/enqueue-existing",
+            json={"delete_after_upload": True, "interval_seconds": 5400},
+        )
         assert res.status_code == 200
         assert res.json()["running"] is True
+        assert res.json()["interval_seconds"] == 5400
+        set_res = client.post("/api/drip/settings", json={"interval_seconds": 3600})
+        assert set_res.status_code == 200
+        assert set_res.json()["interval_seconds"] == 3600
         assert client.post("/api/drip/stop").status_code == 200
         assert client.post("/api/drip/cleanup-uploaded").status_code == 200
         assert client.post("/api/drip/clear").status_code == 200
