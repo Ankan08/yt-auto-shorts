@@ -2,8 +2,8 @@ name: Automated 2-Hour Shorts Pipeline
 
 on:
   schedule:
-    # Runs automatically every 2 hours in the cloud even when your device is offline
-    - cron: "0 */2 * * *"
+    # Off-peak minute (:27) avoids GitHub's :00 cron queue stampede/drops
+    - cron: "27 */2 * * *"
   workflow_dispatch:
     inputs:
       stream_url:
