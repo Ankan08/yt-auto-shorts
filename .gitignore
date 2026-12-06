@@ -20,6 +20,7 @@ cookies.txt
 workdir/
 output/
 tmp/
+state/drip_queue.json
 *.mp4
 *.mkv
 *.ts

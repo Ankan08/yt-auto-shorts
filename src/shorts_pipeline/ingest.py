@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import json
 import logging
+import shutil
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -71,6 +72,8 @@ def _yt_dlp_base_args(
         "--no-warnings",
         "--no-playlist",
     ]
+    if shutil.which("node"):
+        args.extend(["--js-runtimes", "node", "--remote-components", "ejs:github"])
     if cookies_path and cookies_path.exists():
         args.extend(["--cookies", str(cookies_path)])
     elif cookies_from_browser:

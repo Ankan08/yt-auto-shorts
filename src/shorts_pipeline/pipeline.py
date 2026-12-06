@@ -30,12 +30,16 @@ ClipReadyCallback = Callable[[PublishedRecord], None]
 
 def set_stream(settings: PipelineSettings, url: str) -> None:
     """Register a public YouTube live stream URL in persistent state."""
+    ensure_ffmpeg_on_path()
     store = StateStore(settings.state_file)
-    cookies = materialize_cookies(settings.yt_cookies_b64, settings.workdir)
+    is_temp_cookie = bool(settings.yt_cookies_b64)
+    cookies = materialize_cookies(
+        settings.yt_cookies_b64, settings.workdir, settings.yt_cookies_file
+    )
     try:
-        meta = fetch_stream_metadata(url, cookies)
+        meta = fetch_stream_metadata(url, cookies, settings.yt_cookies_from_browser)
     finally:
-        if cookies and cookies.exists():
+        if is_temp_cookie and cookies and cookies.exists():
             cookies.unlink()
 
     store.set_active_stream(url=meta.url, video_id=meta.video_id)
